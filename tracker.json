@@ -99,7 +99,7 @@
     },
     "embargo_date" : {
       "date" : true,
-      "note" : "Date from which the data may be public, as YYYY-MM-DD; empty if there is no embargo. No file is attached before it."
+      "note" : "Date from which the data may be public, as YYYY-MM-DD; empty if there is no embargo. No data file is attached before it; a crate's metadata file (<accno>_rocrate_YYYYMMDD.json) may be."
     },
     "date_published" : {
       "property" : "https://schema.org/datePublished",

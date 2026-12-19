@@ -201,6 +201,19 @@ def test_fmt_check_flags_and_fmt_rewrites(tmp_path, capsys):
     assert e.value.code == 0
 
 
+def test_upload_posts_to_the_user_upload_endpoint_with_the_token_on_stdin(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(bsmeta.subprocess, "run", lambda cmd, **kw: calls.append((cmd, kw)))
+    crate = tmp_path / "crate.zip"
+    crate.write_bytes(b"zip")
+    bsmeta.upload(str(crate), "SECRET", "S-X_rocrate_20261219.zip")
+    (cmd, kw), = calls
+    assert cmd[-1] == f"{bsmeta.API}/files/user/upload"
+    assert "filePath=" in cmd and f"files=@{crate};filename=S-X_rocrate_20261219.zip" in cmd
+    assert not any("SECRET" in part for part in cmd)  # a failed upload's error prints the command
+    assert kw["input"] == "X-SESSION-TOKEN: SECRET\n"
+
+
 def test_attach_uploads_under_the_naming_convention(tmp_path, monkeypatch):
     import argparse
     import json
@@ -295,6 +308,29 @@ def test_submit_holds_back_files_without_a_readable_passed_embargo_date(tmp_path
     assert submitted(tmp_path, monkeypatch, {"S-VHPS99": {**ROW, "embargo_date": "2026-01-01"}}) == ["S-VHPS99"]
     assert submitted(tmp_path, monkeypatch, {"S-VHPS99": ROW}) == ["S-VHPS99"]
 
+
+
+def submitted_with(tmp_path, monkeypatch, files, embargo):
+    record = {**TRACKED, "section": {**TRACKED["section"], "files": [{"path": p} for p in files]}}
+    monkeypatch.setattr(bsmeta, "rows", lambda: {"S-VHPS99": {**ROW, "embargo_date": embargo}})
+    monkeypatch.setattr(bsmeta, "check_terms", lambda doc: [])
+    monkeypatch.setattr(bsmeta, "_session", lambda: "tok")
+    sent = []
+    monkeypatch.setattr(bsmeta, "submit", lambda doc, session: sent.append(doc["accno"]) or {"accno": doc["accno"]})
+    f = tmp_path / "S-VHPS99.json"
+    f.write_text(json.dumps(record))
+    try:
+        bsmeta.cmd_submit(argparse.Namespace(files=[str(f)], dry_run=False, verbose=False))
+    except SystemExit as e:
+        return str(e)
+    return sent
+
+
+def test_submit_lets_a_crates_metadata_file_through_an_embargo(tmp_path, monkeypatch):
+    # The metadata file describes the data and holds none of it; the data zip waits for the date.
+    assert submitted_with(tmp_path, monkeypatch, ["S-VHPS99_rocrate_20261219.json"], "2099-01-01") == ["S-VHPS99"]
+    held = submitted_with(tmp_path, monkeypatch, ["S-VHPS99_rocrate_20261219.json", "S-VHPS99_rocrate_20261219.zip"], "2099-01-01")
+    assert "2099-01-01" in held
 
 def test_login_explains_a_rejected_password(monkeypatch, tmp_path):
     import argparse
@@ -398,6 +434,12 @@ def test_check_sheet_reports_only_differing_cells():
 def test_check_sheet_reports_a_crate_attached_under_embargo():
     row = {**ROW, "has_ro_crate": "Yes", "ro_crate_updated": "2026-11-01", "embargo_date": "2026-12-31"}
     assert [i.code for i in check_sheet(CRATED, {"S-VHPS99": row}, TODAY)] == ["EMBARGO"]
+
+
+def test_check_sheet_lets_a_crates_metadata_file_stand_under_embargo():
+    described = {**TRACKED, "section": {**TRACKED["section"], "files": [{"path": "S-VHPS99_rocrate_20261101.json"}]}}
+    row = {**ROW, "has_ro_crate": "Yes", "embargo_date": "2026-12-31"}
+    assert check_sheet(described, {"S-VHPS99": row}, TODAY) == []
 
 
 def test_check_sheet_wants_an_iso_embargo_date():
