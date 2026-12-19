@@ -201,6 +201,19 @@ def test_fmt_check_flags_and_fmt_rewrites(tmp_path, capsys):
     assert e.value.code == 0
 
 
+def test_upload_posts_to_the_user_upload_endpoint_with_the_token_on_stdin(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(bsmeta.subprocess, "run", lambda cmd, **kw: calls.append((cmd, kw)))
+    crate = tmp_path / "crate.zip"
+    crate.write_bytes(b"zip")
+    bsmeta.upload(str(crate), "SECRET", "S-X_rocrate_20261219.zip")
+    (cmd, kw), = calls
+    assert cmd[-1] == f"{bsmeta.API}/files/user/upload"
+    assert "filePath=" in cmd and f"files=@{crate};filename=S-X_rocrate_20261219.zip" in cmd
+    assert not any("SECRET" in part for part in cmd)  # a failed upload's error prints the command
+    assert kw["input"] == "X-SESSION-TOKEN: SECRET\n"
+
+
 def test_attach_uploads_under_the_naming_convention(tmp_path, monkeypatch):
     import argparse
     import json
