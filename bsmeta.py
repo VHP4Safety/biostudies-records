@@ -349,7 +349,7 @@ def check_sheet(doc: dict, sheet: dict[str, dict], today: str | None = None, dep
     embargo = row.get("embargo_date", "")
     if embargo and not ISO_DATE.fullmatch(embargo):
         out.append(Issue("error", "SHEET_CELL", f"{acc} embargo_date", f"{embargo!r} is not YYYY-MM-DD"))
-    elif embargo > today and doc["section"].get("files"):
+    elif embargo > today and data_files(doc):
         out.append(Issue("error", "EMBARGO", acc, f"a file is attached, but the data are under embargo until {embargo}"))
     wanted = expected(doc, row, today)
     for column, want in wanted.items():
@@ -532,14 +532,19 @@ def _register(path: str, raw: dict, accno: str) -> Path:
 METADATA_FILE = re.compile(r"_rocrate_\d{8}\.json$")
 
 
+def data_files(doc: dict) -> list[str]:
+    """The record's files less a crate's own metadata file, which describes the data and holds none of it."""
+    paths = [f.get("path", "") for x in doc["section"].get("files") or [] for f in (x if isinstance(x, list) else [x])]
+    return [p for p in paths if not METADATA_FILE.search(p)]
+
+
 def embargo_hold(doc: dict, today: str | None = None) -> str | None:
     """Why a record with files may not go public yet: the tracker must hold a readable embargo date that has passed, or none.
 
     A crate's own metadata file (<accno>_rocrate_YYYYMMDD.json, from `attach` with a .json) describes the data and
     holds none of it, so a record whose only files are such files goes up under an embargo.
     """
-    paths = [f.get("path", "") for x in doc["section"].get("files") or [] for f in (x if isinstance(x, list) else [x])]
-    if paths and all(METADATA_FILE.search(p) for p in paths):
+    if doc["section"].get("files") and not data_files(doc):
         return None
     row = rows().get(doc.get("accno"))
     if row is None:

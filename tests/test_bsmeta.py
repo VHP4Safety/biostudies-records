@@ -414,6 +414,12 @@ def test_check_sheet_reports_a_crate_attached_under_embargo():
     assert [i.code for i in check_sheet(CRATED, {"S-VHPS99": row}, TODAY)] == ["EMBARGO"]
 
 
+def test_check_sheet_lets_a_crates_metadata_file_stand_under_embargo():
+    described = {**TRACKED, "section": {**TRACKED["section"], "files": [{"path": "S-VHPS99_rocrate_20261101.json"}]}}
+    row = {**ROW, "has_ro_crate": "Yes", "embargo_date": "2026-12-31"}
+    assert check_sheet(described, {"S-VHPS99": row}, TODAY) == []
+
+
 def test_check_sheet_wants_an_iso_embargo_date():
     issues = check_sheet(TRACKED, {"S-VHPS99": {**ROW, "embargo_date": "31-12-2026"}}, TODAY)
     assert [(i.code, i.where) for i in issues] == [("SHEET_CELL", "S-VHPS99 embargo_date")]
