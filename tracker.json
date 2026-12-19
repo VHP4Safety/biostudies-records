@@ -211,6 +211,11 @@
     },
     "notes" : {
       "note" : "Anything no other column holds, in English; a related RO by its identifier."
+    },
+    "ro_crate_updated" : {
+      "date" : true,
+      "crate_date" : true,
+      "note" : "Day the newest RO-Crate attached to the record was written, as YYYY-MM-DD: the date in its file name (S-VHPS16_rocrate_20261219.zip) and the crate's version. On BioStudies rows the daily script sets it from the files attached; edits there are overwritten."
     }
   }
 }

@@ -310,6 +310,16 @@ def check_values(table: list[tuple[int, dict]]) -> list[Issue]:
     return out
 
 
+CRATE_FILE = re.compile(r"ro-?crate", re.I)
+STAMP = re.compile(r"(?<!\d)(20\d\d)(\d\d)(\d\d)(?!\d)")
+
+
+def crate_date(paths: list[str]) -> str:
+    """The day the newest RO-Crate among *paths* was written, from the YYYYMMDD in its file name; "" for none."""
+    stamps = [m.groups() for p in paths if CRATE_FILE.search(p) for m in [STAMP.search(p)] if m]
+    return "-".join(max(stamps)) if stamps else ""
+
+
 def expected(doc: dict, row: dict, today: str) -> dict:
     """What tracker.json wants in the tracker row of a record; tracker.gs holds the same rules."""
     sec = doc["section"]
@@ -330,6 +340,9 @@ def expected(doc: dict, row: dict, today: str) -> dict:
             values = [spec["present"]]
         values = [spec.get("prefix", "") + v for v in dict.fromkeys(values)] or [spec.get("default", "")]
         out[column] = ", ".join(values) if spec.get("many") else values[0]
+    for column, spec in MODEL["columns"].items():
+        if spec.get("crate_date"):
+            out[column] = crate_date(facts["files"])
     embargo, have = row.get("embargo_date", ""), row.get("creative_work_status", "")
     released = (facts.get("ReleaseDate") or [""])[0] <= today
     if embargo and not ISO_DATE.fullmatch(embargo):

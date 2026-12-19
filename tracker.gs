@@ -44,6 +44,9 @@ function expected(model, study, row, today) {
     if (!values.length) values = [spec.default || ""];
     out[column] = spec.many ? values.join(", ") : values[0];
   }
+  // The day the newest RO-Crate was written, from the YYYYMMDD in its file name.
+  const stamps = facts.files.filter(p => /ro-?crate/i.test(p)).map(p => (p.match(/(?<!\d)(20\d\d)(\d\d)(\d\d)(?!\d)/) || []).slice(1).join("-")).filter(d => d).sort();
+  for (const [column, spec] of Object.entries(model.columns)) if (spec.crate_date) out[column] = stamps.length ? stamps[stamps.length - 1] : "";
   const embargo = row.embargo_date || "";
   const have = row.creative_work_status || "";
   const released = (facts.ReleaseDate || [""])[0] <= today;
