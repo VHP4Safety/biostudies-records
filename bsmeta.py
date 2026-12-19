@@ -529,8 +529,18 @@ def _register(path: str, raw: dict, accno: str) -> Path:
     return new
 
 
+METADATA_FILE = re.compile(r"_rocrate_\d{8}\.json$")
+
+
 def embargo_hold(doc: dict, today: str | None = None) -> str | None:
-    """Why a record with files may not go public yet: the tracker must hold a readable embargo date that has passed, or none."""
+    """Why a record with files may not go public yet: the tracker must hold a readable embargo date that has passed, or none.
+
+    A crate's own metadata file (<accno>_rocrate_YYYYMMDD.json, from `attach` with a .json) describes the data and
+    holds none of it, so a record whose only files are such files goes up under an embargo.
+    """
+    paths = [f.get("path", "") for x in doc["section"].get("files") or [] for f in (x if isinstance(x, list) else [x])]
+    if paths and all(METADATA_FILE.search(p) for p in paths):
+        return None
     row = rows().get(doc.get("accno"))
     if row is None:
         return "the tracker has no row for it"
