@@ -438,7 +438,7 @@ def test_check_sheet_reports_a_crate_attached_under_embargo():
 
 def test_check_sheet_lets_a_crates_metadata_file_stand_under_embargo():
     described = {**TRACKED, "section": {**TRACKED["section"], "files": [{"path": "S-VHPS99_rocrate_20261101.json"}]}}
-    row = {**ROW, "has_ro_crate": "Yes", "embargo_date": "2026-12-31"}
+    row = {**ROW, "has_ro_crate": "Yes", "ro_crate_updated": "2026-11-01", "embargo_date": "2026-12-31"}
     assert check_sheet(described, {"S-VHPS99": row}, TODAY) == []
 
 
