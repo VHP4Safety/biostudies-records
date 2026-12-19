@@ -203,9 +203,13 @@ def login(user: str, password: str) -> str:
 
 
 def upload(path: str, session: str, name: str | None = None) -> None:
-    """Stream a file into the user area (curl, so size is not held in memory), optionally under another name."""
+    """Stream a file into the top folder of the user area (curl, so size is not held in memory), optionally under another name.
+
+    The token goes in on stdin, not the command line, so a failed upload's error does not print it.
+    """
     part = f"files=@{path}" + (f";filename={name}" if name else "")
-    subprocess.run(["curl", "-sSf", "-H", f"X-SESSION-TOKEN: {session}", "-F", part, f"{API}/files/user"], check=True)
+    cmd = ["curl", "-sSf", "-H", "@-", "-F", "filePath=", "-F", part, f"{API}/files/user/upload"]
+    subprocess.run(cmd, input=f"X-SESSION-TOKEN: {session}\n", text=True, check=True)
 
 
 def submit(doc: dict, session: str) -> dict:
