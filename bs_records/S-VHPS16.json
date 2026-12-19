@@ -1038,6 +1038,23 @@
           ]
         ]
       }
+    ],
+    "files" : [
+      {
+        "path" : "S-VHPS16_rocrate_20261219.zip",
+        "size" : 3816837,
+        "attributes" : [
+          {
+            "name" : "Description",
+            "value" : "RO-Crate"
+          },
+          {
+            "name" : "Type",
+            "value" : "Dataset"
+          }
+        ],
+        "type" : "file"
+      }
     ]
   },
   "type" : "submission"

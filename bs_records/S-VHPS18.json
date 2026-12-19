@@ -876,6 +876,23 @@
           ]
         ]
       }
+    ],
+    "files" : [
+      {
+        "path" : "S-VHPS18_rocrate_20261219.json",
+        "size" : 90304,
+        "attributes" : [
+          {
+            "name" : "Description",
+            "value" : "RO-Crate"
+          },
+          {
+            "name" : "Type",
+            "value" : "Dataset"
+          }
+        ],
+        "type" : "file"
+      }
     ]
   },
   "type" : "submission"
