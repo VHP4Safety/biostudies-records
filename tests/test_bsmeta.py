@@ -382,12 +382,21 @@ ROW = {
     "date_published": "2026-05-01",
     "license": "CC-BY-4.0",
     "has_ro_crate": "No",
+    "ro_crate_updated": "",
 }
 
 
 def test_expected_follows_the_tracker_model():
     assert expected(TRACKED, ROW, TODAY) == {k: v for k, v in ROW.items() if k != "embargo_date"}
 
+
+
+def test_expected_dates_the_newest_crate_from_its_file_name():
+    files = [{"path": "S-VHPS99_ro-crate_20260129.zip"}, {"path": "S-VHPS99_rocrate_20261219.zip"}, {"path": "data_20270101.csv"}]
+    crated = {**TRACKED, "section": {**TRACKED["section"], "files": files}}
+    assert expected(crated, ROW, TODAY)["ro_crate_updated"] == "2026-12-19"
+    assert expected({**TRACKED, "section": {**TRACKED["section"], "files": [{"path": "S-VHPS99_20260208_rocrate.zip"}]}}, ROW, TODAY)["ro_crate_updated"] == "2026-02-08"
+    assert expected(TRACKED, ROW, TODAY)["ro_crate_updated"] == ""
 
 def test_expected_defaults_when_the_record_is_silent():
     want = expected(BARE, {}, TODAY)
@@ -411,7 +420,7 @@ def test_status_waits_for_the_metadata_release():
 def test_status_is_left_alone_when_the_embargo_date_cannot_be_read():
     for unreadable in ("31-12-2026", "２０２６-１２-３１"):
         assert expected(CRATED, {**ROW, "embargo_date": unreadable, "creative_work_status": "Public"}, TODAY)["creative_work_status"] == "Public"
-        issues = check_sheet(CRATED, {"S-VHPS99": {**ROW, "embargo_date": unreadable, "has_ro_crate": "Yes", "creative_work_status": "Public"}}, TODAY)
+        issues = check_sheet(CRATED, {"S-VHPS99": {**ROW, "embargo_date": unreadable, "has_ro_crate": "Yes", "ro_crate_updated": "2026-11-01", "creative_work_status": "Public"}}, TODAY)
         assert [(i.code, i.where) for i in issues] == [("SHEET_CELL", "S-VHPS99 embargo_date")]
 
 
@@ -423,13 +432,13 @@ def test_check_sheet_reports_only_differing_cells():
 
 
 def test_check_sheet_reports_a_crate_attached_under_embargo():
-    row = {**ROW, "has_ro_crate": "Yes", "embargo_date": "2026-12-31"}
+    row = {**ROW, "has_ro_crate": "Yes", "ro_crate_updated": "2026-11-01", "embargo_date": "2026-12-31"}
     assert [i.code for i in check_sheet(CRATED, {"S-VHPS99": row}, TODAY)] == ["EMBARGO"]
 
 
 def test_check_sheet_lets_a_crates_metadata_file_stand_under_embargo():
     described = {**TRACKED, "section": {**TRACKED["section"], "files": [{"path": "S-VHPS99_rocrate_20261101.json"}]}}
-    row = {**ROW, "has_ro_crate": "Yes", "embargo_date": "2026-12-31"}
+    row = {**ROW, "has_ro_crate": "Yes", "ro_crate_updated": "2026-11-01", "embargo_date": "2026-12-31"}
     assert check_sheet(described, {"S-VHPS99": row}, TODAY) == []
 
 
@@ -458,7 +467,7 @@ def test_check_sheet_holds_shared_to_the_deposit_folders(tmp_path):
     assert deposit_codes(TRACKED, here) == []
     assert deposit_codes(TRACKED, here, creative_work_status="Not shared") == ["DEPOSIT"]
     assert deposit_codes(TRACKED, tmp_path / "elsewhere") == ["DEPOSIT"]
-    assert deposit_codes(CRATED, tmp_path / "elsewhere", has_ro_crate="Yes", creative_work_status="Public") == []
+    assert deposit_codes(CRATED, tmp_path / "elsewhere", has_ro_crate="Yes", ro_crate_updated="2026-11-01", creative_work_status="Public") == []
 
 
 def test_check_sheet_wants_files_in_a_deposit(tmp_path):
@@ -468,7 +477,7 @@ def test_check_sheet_wants_files_in_a_deposit(tmp_path):
 def test_check_sheet_wants_the_current_record_in_a_deposit(tmp_path):
     old = {**TRACKED, "attributes": [{"name": "Title", "value": "An earlier title"}]}
     assert deposit_codes(TRACKED, deposit(tmp_path / "old", record=old)) == ["DEPOSIT"]
-    assert deposit_codes(CRATED, deposit(tmp_path / "public", record=old), has_ro_crate="Yes", creative_work_status="Public") == ["DEPOSIT"]
+    assert deposit_codes(CRATED, deposit(tmp_path / "public", record=old), has_ro_crate="Yes", ro_crate_updated="2026-11-01", creative_work_status="Public") == ["DEPOSIT"]
 
 
 def test_check_sheet_does_not_count_hidden_files_as_a_deposit(tmp_path):
