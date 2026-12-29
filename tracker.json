@@ -95,11 +95,11 @@
         "Private",
         "Public"
       ],
-      "note" : "Where the files of the RO are. Not shared: the tracker owner does not have them. Partially shared: the owner has some of them. Shared: not public, and the files are in the deposit folder on the owner's laptop. Private: in a public repository but not yet released. Public: openly available. Private and Public need an identifier. On BioStudies rows the daily script sets Public once a file is attached, the record is released and embargo_date has passed, and turns an earlier Public into Shared."
+      "note" : "Where the files of the RO are. Not shared: the tracker owner does not have them. Partially shared: the owner has some of them. Shared: not public, and the files are in the deposit folder on the owner's laptop. Private: in a public repository but not yet released. Public: openly available. Private and Public need an identifier. On BioStudies rows the daily script sets Public once a data file is attached (a crate's ro-crate-metadata.json is none), the record is released and embargo_date has passed, and turns an earlier Public into Shared."
     },
     "embargo_date" : {
       "date" : true,
-      "note" : "Date from which the data may be public, as YYYY-MM-DD; empty if there is no embargo. No data file is attached before it; a crate's metadata file (<accno>_rocrate_YYYYMMDD.json) may be."
+      "note" : "Date from which the data may be public, as YYYY-MM-DD; empty if there is no embargo. No data file is attached before it; a crate's metadata file (ro-crate-metadata.json) may be."
     },
     "date_published" : {
       "property" : "https://schema.org/datePublished",
@@ -215,7 +215,7 @@
     "ro_crate_updated" : {
       "date" : true,
       "crate_date" : true,
-      "note" : "Day the newest RO-Crate attached to the record was written, as YYYY-MM-DD: the date in its file name (S-VHPS16_rocrate_20261219.zip) and the crate's version. On BioStudies rows the daily script sets it from the files attached; edits there are overwritten."
+      "note" : "Day the newest RO-Crate attached to the record was written, as YYYY-MM-DD: the crate's version, which is the date in a zip's name (S-VHPS16_rocrate_20261219.zip) and the Version given with a ro-crate-metadata.json. On BioStudies rows the daily script sets it from the files attached; edits there are overwritten."
     }
   }
 }

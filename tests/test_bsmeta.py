@@ -206,10 +206,10 @@ def test_upload_posts_to_the_user_upload_endpoint_with_the_token_on_stdin(tmp_pa
     monkeypatch.setattr(bsmeta.subprocess, "run", lambda cmd, **kw: calls.append((cmd, kw)))
     crate = tmp_path / "crate.zip"
     crate.write_bytes(b"zip")
-    bsmeta.upload(str(crate), "SECRET", "S-X_rocrate_20261219.zip")
+    bsmeta.upload(str(crate), "SECRET", "S-X_rocrate_20261219.zip", "S-X")
     (cmd, kw), = calls
     assert cmd[-1] == f"{bsmeta.API}/files/user/upload"
-    assert "filePath=" in cmd and f"files=@{crate};filename=S-X_rocrate_20261219.zip" in cmd
+    assert "filePath=S-X" in cmd and f"files=@{crate};filename=S-X_rocrate_20261219.zip" in cmd
     assert not any("SECRET" in part for part in cmd)  # a failed upload's error prints the command
     assert kw["input"] == "X-SESSION-TOKEN: SECRET\n"
 
@@ -220,7 +220,7 @@ def test_attach_uploads_under_the_naming_convention(tmp_path, monkeypatch):
     from datetime import date
 
     uploads = []
-    monkeypatch.setattr(bsmeta, "upload", lambda path, session, name=None: uploads.append((path, name)))
+    monkeypatch.setattr(bsmeta, "upload", lambda path, session, name=None, folder="": uploads.append((path, name, folder)))
     monkeypatch.setattr(bsmeta, "_session", lambda: "tok")
     rec = tmp_path / "S-X.json"
     rec.write_text(json.dumps(DOC))
@@ -230,10 +230,48 @@ def test_attach_uploads_under_the_naming_convention(tmp_path, monkeypatch):
     crate.write_bytes(b"a corrected zip")
     bsmeta.main(["attach", str(rec), str(crate)])
     name = f"S-X_rocrate_{date.today():%Y%m%d}.zip"
-    assert uploads == [(str(crate), name)] * 2
+    assert uploads == [(str(crate), name, "S-X")] * 2
     assert json.loads(rec.read_text())["section"]["files"] == [
         {"path": name, "size": 15, "attributes": [{"name": "Description", "value": "RO-Crate"}, {"name": "Type", "value": "Dataset"}], "type": "file"}
     ]
+
+
+def crate_json(path, version):
+    graph = [{"@id": "ro-crate-metadata.json", "about": {"@id": "./"}}, {"@id": "./", "version": version}]
+    path.write_text(json.dumps({"@graph": graph}))
+    return path
+
+
+def test_attach_keeps_the_real_name_of_a_crates_metadata_file(tmp_path, monkeypatch):
+    # Every crate's metadata file has this one name, so each record's uploads go to a folder of its own (RootPath):
+    # BioStudies looks in the user area before the record's own files, and would give one record another's crate.
+    uploads = []
+    monkeypatch.setattr(bsmeta, "upload", lambda path, session, name=None, folder="": uploads.append((name, folder)))
+    monkeypatch.setattr(bsmeta, "_session", lambda: "tok")
+    rec = tmp_path / "S-X.json"
+    top = [{"name": "Title", "value": "T"}, {"name": "ReleaseDate", "value": "2026-05-01"}, {"name": "AttachTo", "value": "VHP4Safety"}]
+    rec.write_text(json.dumps({**DOC, "accno": "S-X", "attributes": top}))
+    for version in ("2026.12.19", "2026.12.29"):
+        crate = crate_json(tmp_path / "built.json", version)
+        bsmeta.main(["attach", str(rec), str(crate)])
+    assert uploads == [("ro-crate-metadata.json", "S-X")] * 2
+    doc = json.loads(rec.read_text())
+    assert doc["section"]["files"] == [
+        {"path": "ro-crate-metadata.json", "size": crate.stat().st_size, "attributes": [
+            {"name": "Description", "value": "RO-Crate"}, {"name": "Type", "value": "Dataset"}, {"name": "Version", "value": "2026.12.29"}], "type": "file"}
+    ]
+    assert [a["name"] for a in doc["attributes"]] == ["Title", "ReleaseDate", "RootPath", "AttachTo"]  # where BioStudies puts it
+    assert next(a["value"] for a in doc["attributes"] if a["name"] == "RootPath") == "S-X"
+
+
+def test_attach_wants_a_crate_that_states_its_version(tmp_path, monkeypatch):
+    monkeypatch.setattr(bsmeta, "upload", lambda *a, **k: pytest.fail("uploaded"))
+    monkeypatch.setattr(bsmeta, "_session", lambda: "tok")
+    rec = tmp_path / "S-X.json"
+    rec.write_text(json.dumps({**DOC, "accno": "S-X"}))
+    with pytest.raises(SystemExit) as e:
+        bsmeta.main(["attach", str(rec), str(crate_json(tmp_path / "built.json", ""))])
+    assert "version" in str(e.value)
 
 
 def test_attach_takes_one_crate(tmp_path):
@@ -328,8 +366,8 @@ def submitted_with(tmp_path, monkeypatch, files, embargo):
 
 def test_submit_lets_a_crates_metadata_file_through_an_embargo(tmp_path, monkeypatch):
     # The metadata file describes the data and holds none of it; the data zip waits for the date.
-    assert submitted_with(tmp_path, monkeypatch, ["S-VHPS99_rocrate_20261219.json"], "2099-01-01") == ["S-VHPS99"]
-    held = submitted_with(tmp_path, monkeypatch, ["S-VHPS99_rocrate_20261219.json", "S-VHPS99_rocrate_20261219.zip"], "2099-01-01")
+    assert submitted_with(tmp_path, monkeypatch, ["ro-crate-metadata.json"], "2099-01-01") == ["S-VHPS99"]
+    held = submitted_with(tmp_path, monkeypatch, ["ro-crate-metadata.json", "S-VHPS99_rocrate_20261219.zip"], "2099-01-01")
     assert "2099-01-01" in held
 
 def test_login_explains_a_rejected_password(monkeypatch, tmp_path):
@@ -369,6 +407,7 @@ TRACKED = {
     },
 }
 CRATED = {**TRACKED, "section": {**TRACKED["section"], "files": [{"path": "S-VHPS99_rocrate_20261101.zip"}]}}
+DESCRIBED = {**TRACKED, "section": {**TRACKED["section"], "files": [{"path": "ro-crate-metadata.json", "attributes": [{"name": "Version", "value": "2026.11.01"}]}]}}
 BARE = {"accno": "S-VHPS98", "attributes": [{"name": "Title", "value": "T"}], "section": {"type": "Study", "attributes": []}}
 ROW = {
     "name": "T",
@@ -391,10 +430,13 @@ def test_expected_follows_the_tracker_model():
 
 
 
-def test_expected_dates_the_newest_crate_from_its_file_name():
+def test_expected_dates_the_newest_crate_from_its_file_name_or_version():
     files = [{"path": "S-VHPS99_ro-crate_20260129.zip"}, {"path": "S-VHPS99_rocrate_20261219.zip"}, {"path": "data_20270101.csv"}]
     crated = {**TRACKED, "section": {**TRACKED["section"], "files": files}}
     assert expected(crated, ROW, TODAY)["ro_crate_updated"] == "2026-12-19"
+    assert expected(DESCRIBED, ROW, TODAY)["ro_crate_updated"] == "2026-11-01"
+    both = {**TRACKED, "section": {**TRACKED["section"], "files": files + DESCRIBED["section"]["files"]}}
+    assert expected(both, ROW, TODAY)["ro_crate_updated"] == "2026-12-19"
     assert expected({**TRACKED, "section": {**TRACKED["section"], "files": [{"path": "S-VHPS99_20260208_rocrate.zip"}]}}, ROW, TODAY)["ro_crate_updated"] == "2026-02-08"
     assert expected(TRACKED, ROW, TODAY)["ro_crate_updated"] == ""
 
@@ -417,6 +459,11 @@ def test_status_waits_for_the_metadata_release():
     assert expected(unreleased, {**ROW, "creative_work_status": "Public"}, TODAY)["creative_work_status"] == "Shared"
 
 
+def test_a_crates_metadata_file_alone_does_not_make_the_data_public():
+    wanted = expected(DESCRIBED, ROW, TODAY)
+    assert (wanted["creative_work_status"], wanted["has_ro_crate"]) == ("Shared", "Yes")
+
+
 def test_status_is_left_alone_when_the_embargo_date_cannot_be_read():
     for unreadable in ("31-12-2026", "２０２６-１２-３１"):
         assert expected(CRATED, {**ROW, "embargo_date": unreadable, "creative_work_status": "Public"}, TODAY)["creative_work_status"] == "Public"
@@ -437,9 +484,8 @@ def test_check_sheet_reports_a_crate_attached_under_embargo():
 
 
 def test_check_sheet_lets_a_crates_metadata_file_stand_under_embargo():
-    described = {**TRACKED, "section": {**TRACKED["section"], "files": [{"path": "S-VHPS99_rocrate_20261101.json"}]}}
     row = {**ROW, "has_ro_crate": "Yes", "ro_crate_updated": "2026-11-01", "embargo_date": "2026-12-31"}
-    assert check_sheet(described, {"S-VHPS99": row}, TODAY) == []
+    assert check_sheet(DESCRIBED, {"S-VHPS99": row}, TODAY) == []
 
 
 def test_check_sheet_wants_an_iso_embargo_date():
@@ -592,6 +638,8 @@ def test_the_sheet_script_derives_what_bsmeta_derives():
     cases = [
         (TRACKED, ROW),
         (CRATED, ROW),
+        (DESCRIBED, ROW),
+        (DESCRIBED, {**ROW, "creative_work_status": "Public"}),
         (CRATED, {**ROW, "embargo_date": "2026-12-31", "creative_work_status": "Public"}),
         (CRATED, {**ROW, "embargo_date": "31-12-2026", "creative_work_status": "Public"}),
         (CRATED, {**ROW, "embargo_date": "２０２６-１２-３１", "creative_work_status": "Public"}),

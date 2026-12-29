@@ -34,7 +34,8 @@ function expected(model, study, row, today) {
     Object.assign(facts, found);
   }
   facts.accno = [study.accno || ""];
-  facts.files = (study.section.files || []).flat().map(f => f.path);
+  const attached = (study.section.files || []).flat();
+  facts.files = attached.map(f => f.path);
   const out = {};
   for (const [column, spec] of Object.entries(model.columns)) {
     if (!spec.from) continue;
@@ -44,15 +45,17 @@ function expected(model, study, row, today) {
     if (!values.length) values = [spec.default || ""];
     out[column] = spec.many ? values.join(", ") : values[0];
   }
-  // The day the newest RO-Crate was written, from the YYYYMMDD in its file name.
-  const stamps = facts.files.filter(p => /ro-?crate/i.test(p)).map(p => (p.match(/(?<!\d)(20\d\d)(\d\d)(\d\d)(?!\d)/) || []).slice(1).join("-")).filter(d => d).sort();
+  // The day the newest RO-Crate was written: the YYYYMMDD in a zip's name, a metadata file's Version.
+  const dated = attached.filter(f => /ro-?crate/i.test(f.path)).map(f => [f.path, ...(f.attributes || []).filter(a => a.name === "Version").map(a => a.value)].join(" "));
+  const stamps = dated.map(d => (d.match(/(?<!\d)(20\d\d)\.?(\d\d)\.?(\d\d)(?!\d)/) || []).slice(1).join("-")).filter(d => d).sort();
   for (const [column, spec] of Object.entries(model.columns)) if (spec.crate_date) out[column] = stamps.length ? stamps[stamps.length - 1] : "";
   const embargo = row.embargo_date || "";
   const have = row.creative_work_status || "";
   const released = (facts.ReleaseDate || [""])[0] <= today;
   // An embargo date that cannot be read leaves the status alone; check-sheet reports the date.
   if (embargo && !/^\d{4}-\d{2}-\d{2}$/.test(embargo)) out.creative_work_status = have;
-  else out.creative_work_status = facts.files.length && released && embargo <= today ? "Public" : have === "Public" ? "Shared" : have;
+  // A crate's metadata file describes the data and holds none of it.
+  else out.creative_work_status = facts.files.some(p => p !== "ro-crate-metadata.json") && released && embargo <= today ? "Public" : have === "Public" ? "Shared" : have;
   return out;
 }
 
