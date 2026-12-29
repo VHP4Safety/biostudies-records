@@ -18,6 +18,10 @@
       "value" : "2026-05-25"
     },
     {
+      "name" : "RootPath",
+      "value" : "S-VHPS16"
+    },
+    {
       "name" : "AttachTo",
       "value" : "VHP4Safety"
     }
@@ -1051,6 +1055,25 @@
           {
             "name" : "Type",
             "value" : "Dataset"
+          }
+        ],
+        "type" : "file"
+      },
+      {
+        "path" : "ro-crate-metadata.json",
+        "size" : 165053,
+        "attributes" : [
+          {
+            "name" : "Description",
+            "value" : "RO-Crate"
+          },
+          {
+            "name" : "Type",
+            "value" : "Dataset"
+          },
+          {
+            "name" : "Version",
+            "value" : "2026.12.19"
           }
         ],
         "type" : "file"

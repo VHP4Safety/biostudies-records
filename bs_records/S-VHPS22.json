@@ -18,6 +18,10 @@
       "value" : "2026-05-27"
     },
     {
+      "name" : "RootPath",
+      "value" : "S-VHPS22"
+    },
+    {
       "name" : "AttachTo",
       "value" : "VHP4Safety"
     }
@@ -1514,8 +1518,8 @@
     ],
     "files" : [
       {
-        "path" : "S-VHPS22_rocrate_20261219.json",
-        "size" : 1093188,
+        "path" : "ro-crate-metadata.json",
+        "size" : 1091992,
         "attributes" : [
           {
             "name" : "Description",
@@ -1524,6 +1528,10 @@
           {
             "name" : "Type",
             "value" : "Dataset"
+          },
+          {
+            "name" : "Version",
+            "value" : "2026.12.29"
           }
         ],
         "type" : "file"
