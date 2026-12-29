@@ -202,13 +202,13 @@ def login(user: str, password: str) -> str:
     return _request(f"{API}/auth/login", {"login": user, "password": password})["sessid"]
 
 
-def upload(path: str, session: str, name: str | None = None) -> None:
-    """Stream a file into the top folder of the user area (curl, so size is not held in memory), optionally under another name.
+def upload(path: str, session: str, name: str | None = None, folder: str = "") -> None:
+    """Stream a file into a folder of the user area (curl, so size is not held in memory), optionally under another name.
 
     The token goes in on stdin, not the command line, so a failed upload's error does not print it.
     """
     part = f"files=@{path}" + (f";filename={name}" if name else "")
-    cmd = ["curl", "-sSf", "-H", "@-", "-F", "filePath=", "-F", part, f"{API}/files/user/upload"]
+    cmd = ["curl", "-sSf", "-H", "@-", "-F", f"filePath={folder}", "-F", part, f"{API}/files/user/upload"]
     subprocess.run(cmd, input=f"X-SESSION-TOKEN: {session}\n", text=True, check=True)
 
 
@@ -315,12 +315,24 @@ def check_values(table: list[tuple[int, dict]]) -> list[Issue]:
 
 
 CRATE_FILE = re.compile(r"ro-?crate", re.I)
-STAMP = re.compile(r"(?<!\d)(20\d\d)(\d\d)(\d\d)(?!\d)")
+CRATE_METADATA = "ro-crate-metadata.json"
+STAMP = re.compile(r"(?<!\d)(20\d\d)\.?(\d\d)\.?(\d\d)(?!\d)")
 
 
-def crate_date(paths: list[str]) -> str:
-    """The day the newest RO-Crate among *paths* was written, from the YYYYMMDD in its file name; "" for none."""
-    stamps = [m.groups() for p in paths if CRATE_FILE.search(p) for m in [STAMP.search(p)] if m]
+def attached(doc: dict) -> list[dict]:
+    """The files listed in the record, those of a table among them."""
+    return [f for x in doc["section"].get("files") or [] for f in (x if isinstance(x, list) else [x])]
+
+
+def data_files(doc: dict) -> list[dict]:
+    """The record's files less a crate's own metadata file, which describes the data and holds none of it."""
+    return [f for f in attached(doc) if f.get("path") != CRATE_METADATA]
+
+
+def crate_date(files: list[dict]) -> str:
+    """The day the newest RO-Crate among *files* was written: the YYYYMMDD in a zip's name, a metadata file's Version; "" for none."""
+    dated = [" ".join([f["path"], *(a["value"] for a in f.get("attributes", []) if a["name"] == "Version")]) for f in files if CRATE_FILE.search(f["path"])]
+    stamps = [m.groups() for m in map(STAMP.search, dated) if m]
     return "-".join(max(stamps)) if stamps else ""
 
 
@@ -334,7 +346,7 @@ def expected(doc: dict, row: dict, today: str) -> dict:
             found.setdefault(a["name"], []).append(str(a.get("value") or "").strip())
         facts.update(found)
     facts["accno"] = [doc.get("accno") or ""]
-    facts["files"] = [f.get("path") for x in sec.get("files") or [] for f in (x if isinstance(x, list) else [x])]
+    facts["files"] = [f.get("path") for f in attached(doc)]
     out = {}
     for column, spec in MODEL["columns"].items():
         if "from" not in spec:
@@ -346,13 +358,13 @@ def expected(doc: dict, row: dict, today: str) -> dict:
         out[column] = ", ".join(values) if spec.get("many") else values[0]
     for column, spec in MODEL["columns"].items():
         if spec.get("crate_date"):
-            out[column] = crate_date(facts["files"])
+            out[column] = crate_date(attached(doc))
     embargo, have = row.get("embargo_date", ""), row.get("creative_work_status", "")
     released = (facts.get("ReleaseDate") or [""])[0] <= today
     if embargo and not ISO_DATE.fullmatch(embargo):
         out["creative_work_status"] = have
     else:
-        out["creative_work_status"] = "Public" if facts["files"] and released and embargo <= today else "Shared" if have == "Public" else have
+        out["creative_work_status"] = "Public" if data_files(doc) and released and embargo <= today else "Shared" if have == "Public" else have
     return out
 
 
@@ -511,20 +523,39 @@ def cmd_upload(args) -> None:
         print(f"{path}: uploaded")
 
 
+def crate_version(path: str) -> str:
+    """The version the crate's metadata file gives the crate, such as 2026.12.19."""
+    nodes = {e["@id"]: e for e in json.loads(Path(path).read_text(encoding="utf-8"))["@graph"]}
+    return nodes[nodes[CRATE_METADATA]["about"]["@id"]].get("version") or sys.exit(f"{path}: the crate states no version")
+
+
 def cmd_attach(args) -> None:
+    """List a crate in the record: a zip under a dated name, a metadata file under its own, which every crate shares.
+
+    So each record has its own folder in the user area, its RootPath: BioStudies looks there before it looks among the
+    record's own files, and from one shared folder a record would take the metadata file uploaded last, whosever it is.
+    """
     doc = _load(args.record)
     if "accno" not in doc:
         sys.exit(f"{args.record}: submit the record first; a crate is named after its accession")
     files = doc["section"].get("files") or []
     doc["section"]["files"] = files
-    path = args.crate
-    name = f"{doc['accno']}_rocrate_{date.today():%Y%m%d}{Path(path).suffix}"
-    upload(path, _session(), name)
+    path, accno = args.crate, doc["accno"]
+    about = [{"name": "Description", "value": "RO-Crate"}, {"name": "Type", "value": "Dataset"}]
+    if path.endswith(".json"):
+        name = CRATE_METADATA
+        about.append({"name": "Version", "value": crate_version(path)})
+    else:
+        name = f"{accno}_rocrate_{date.today():%Y%m%d}{Path(path).suffix}"
+    upload(path, _session(), name, accno)
     entry = next((f for f in files if f.get("path") == name), None)
     if entry is None:
-        entry = {"path": name, "size": 0, "attributes": [{"name": "Description", "value": "RO-Crate"}, {"name": "Type", "value": "Dataset"}], "type": "file"}
-        files.append(entry)
-    entry["size"] = os.path.getsize(path)
+        files.append(entry := {"path": name, "size": 0, "attributes": about, "type": "file"})
+    entry.update(size=os.path.getsize(path), attributes=about)
+    top = doc.setdefault("attributes", [])
+    if not any(a.get("name") == "RootPath" for a in top):
+        after = next((n + 1 for n, a in enumerate(top) if a.get("name") == "ReleaseDate"), len(top))
+        top.insert(after, {"name": "RootPath", "value": accno})
     print(f"{path}: uploaded as {name} and listed in {args.record}")
     Path(args.record).write_text(dumps(doc), encoding="utf-8")
     print(f"next: python3 bsmeta.py submit {args.record}")
@@ -546,20 +577,11 @@ def _register(path: str, raw: dict, accno: str) -> Path:
     return new
 
 
-METADATA_FILE = re.compile(r"_rocrate_\d{8}\.json$")
-
-
-def data_files(doc: dict) -> list[str]:
-    """The record's files less a crate's own metadata file, which describes the data and holds none of it."""
-    paths = [f.get("path", "") for x in doc["section"].get("files") or [] for f in (x if isinstance(x, list) else [x])]
-    return [p for p in paths if not METADATA_FILE.search(p)]
-
-
 def embargo_hold(doc: dict, today: str | None = None) -> str | None:
     """Why a record with files may not go public yet: the tracker must hold a readable embargo date that has passed, or none.
 
-    A crate's own metadata file (<accno>_rocrate_YYYYMMDD.json, from `attach` with a .json) describes the data and
-    holds none of it, so a record whose only files are such files goes up under an embargo.
+    A crate's own metadata file (ro-crate-metadata.json) describes the data and holds none of it, so a record with
+    no other file goes up under an embargo.
     """
     if doc["section"].get("files") and not data_files(doc):
         return None
